@@ -25,11 +25,26 @@ public final class MythicHook {
         }
     }
 
+    /** MythicMobs 몹 레벨 (없으면 0) */
+    public int level(Entity entity) {
+        if (!available) return 0;
+        try {
+            return Bridge.level(entity);
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     /** MythicMobs 클래스는 여기서만 (없을 때 로딩 오류 방지) */
     private static final class Bridge {
         static String type(Entity entity) {
             Optional<ActiveMob> am = MythicBukkit.inst().getMobManager().getActiveMob(entity.getUniqueId());
             return am.map(m -> m.getMobType()).orElse(null);
+        }
+
+        static int level(Entity entity) {
+            Optional<ActiveMob> am = MythicBukkit.inst().getMobManager().getActiveMob(entity.getUniqueId());
+            return am.map(m -> (int) Math.floor(m.getLevel())).orElse(0);
         }
     }
 }

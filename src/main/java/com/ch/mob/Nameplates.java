@@ -35,6 +35,11 @@ public final class Nameplates implements Listener {
     private final Map<UUID, String> lastText = new HashMap<>();
     private final Map<UUID, Float> lastOffset = new HashMap<>();
     private BukkitTask updateTask, scanTask;
+    /** 모드 사용자에게 보낸 마지막 몹 정보 (같으면 안 보냄): 플레이어 -> (몹 id -> 메시지) */
+    private final Map<UUID, Map<Integer, String>> sentToModded = new HashMap<>();
+    private static final double MOD_RANGE = 48;
+    /** 몹 UUID -> 엔티티 번호 (몹이 사라진 뒤에도 모드에 지우라고 알려야 해서) */
+    private final Map<UUID, Integer> entityIds = new HashMap<>();
 
     // 설정
     private boolean enabled, hostileOnly, gradient, shadow, hideFull, hideVanillaName, vanillaBosses;
@@ -137,11 +142,30 @@ public final class Nameplates implements Listener {
         e.addPassenger(d);
         if (hideVanillaName) e.setCustomNameVisible(false);
         plates.put(e.getUniqueId(), d);
+        entityIds.put(e.getUniqueId(), e.getEntityId());
+        // 모드 사용자에게는 글자 이름표를 숨겨요 (모드가 직접 그려요)
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (plugin.rpg().modded(p)) p.hideEntity(plugin, d);
+        }
         update(e);
     }
 
     private void detach(UUID id) {
-        TextDisplay d = plates.remove(id);
+        TextDisplay d = plates.get(id);
+        if (d != null) {
+            Integer boxed = entityIds.get(id);
+            int entityId = boxed == null ? -1 : boxed;
+            if (entityId != -1) {
+                for (Map.Entry<UUID, Map<Integer, String>> en : sentToModded.entrySet()) {
+                    if (en.getValue().remove(entityId) != null) {
+                        Player p = Bukkit.getPlayer(en.getKey());
+                        if (p != null) plugin.rpg().send(p, "mobx|" + entityId);
+                    }
+                }
+            }
+        }
+        d = plates.remove(id);
+        entityIds.remove(id);
         lastText.remove(id);
         lastOffset.remove(id);
         if (d != null && d.isValid()) d.remove();
@@ -182,6 +206,40 @@ public final class Nameplates implements Listener {
             d.text(text);
             lastText.put(e.getUniqueId(), key);
         }
+        sendToModded(e, hp, max, model > 0 ? model : e.getHeight());
+    }
+
+    /**
+     * 모드 사용자에게 몹 정보 전송 (48블록 안, 바뀐 것만)
+     *   mob|<엔티티번호>|<체력>|<최대>|<레벨>|<머리 높이>|<이름(§색)>
+     */
+    private void sendToModded(LivingEntity e, double hp, double max, double height) {
+        String name = e.customName() == null ? ""
+                : net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
+                        .serialize(e.customName()).replace("|", "");
+        String msg = "mob|" + e.getEntityId() + "|" + String.format(Locale.ROOT, "%.1f", hp) + "|"
+                + String.format(Locale.ROOT, "%.1f", max) + "|" + plugin.mythic().level(e) + "|"
+                + String.format(Locale.ROOT, "%.2f", height) + "|" + name;
+        double r2 = MOD_RANGE * MOD_RANGE;
+        for (Player p : e.getWorld().getPlayers()) {
+            if (!plugin.rpg().modded(p)) continue;
+            Map<Integer, String> sent = sentToModded.computeIfAbsent(p.getUniqueId(), k -> new HashMap<>());
+            if (p.getLocation().distanceSquared(e.getLocation()) > r2) {
+                sent.remove(e.getEntityId()); // 다시 가까워지면 새로 보내게
+                continue;
+            }
+            if (msg.equals(sent.get(e.getEntityId()))) continue;
+            sent.put(e.getEntityId(), msg);
+            plugin.rpg().send(p, msg);
+            // 혹시 아직 안 숨겼으면 글자 이름표 숨기기
+            TextDisplay d = plates.get(e.getUniqueId());
+            if (d != null && p.canSee(d)) p.hideEntity(plugin, d);
+        }
+    }
+
+    /** 나간 플레이어 정리 */
+    public void forgetPlayer(UUID id) {
+        sentToModded.remove(id);
     }
 
     private Component build(LivingEntity e, double hp, double max) {
@@ -266,6 +324,11 @@ public final class Nameplates implements Listener {
                 if (le.isValid()) update(le);
             });
         }
+    }
+
+    @EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent e) {
+        forgetPlayer(e.getPlayer().getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

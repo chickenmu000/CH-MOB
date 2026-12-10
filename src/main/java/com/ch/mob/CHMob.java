@@ -13,6 +13,7 @@ public final class CHMob extends JavaPlugin implements TabExecutor {
 
     private final MythicHook mythic = new MythicHook();
     private final ModelEngineHook modelEngine = new ModelEngineHook();
+    private final RpgBridge rpg = new RpgBridge();
     private Nameplates nameplates;
 
     @Override
@@ -30,6 +31,7 @@ public final class CHMob extends JavaPlugin implements TabExecutor {
         Bukkit.getScheduler().runTask(this, () -> {
             mythic.init();
             modelEngine.init();
+            rpg.init();
             getLogger().info("MythicMobs " + (Bukkit.getPluginManager().isPluginEnabled("MythicMobs") ? "연동" : "없음")
                     + " / ModelEngine " + (modelEngine.available() ? "연동" : "없음"));
             nameplates.start();
@@ -43,6 +45,7 @@ public final class CHMob extends JavaPlugin implements TabExecutor {
 
     public MythicHook mythic() { return mythic; }
     public ModelEngineHook modelEngine() { return modelEngine; }
+    public RpgBridge rpg() { return rpg; }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
