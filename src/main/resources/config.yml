@@ -1,0 +1,53 @@
+# ─────────────────────────────────────────────
+#  CH-MOB 설정 - 몬스터 머리 위 이름표 + 체력바
+# ─────────────────────────────────────────────
+
+nameplate:
+  enabled: true
+
+  # 어떤 몹에 붙일지: hostile = 적대 몹만 (좀비, 스켈레톤 등) / all = 플레이어·갑옷거치대 빼고 전부
+  targets: hostile
+
+  # 비어 있으면 모든 월드
+  worlds: []
+
+  # 표시 형식
+  #   {name}  몹 이름 (MythicMobs 이름 포함, 없으면 기본 이름)
+  #   {bar}   체력바
+  #   {hp} {max}  현재/최대 체력 (쉼표)
+  #   {percent}   체력 %
+  lines:
+    - "{name}"
+    - "{bar} &f{hp}&7/&f{max}"
+
+  bar:
+    length: 20          # 칸 수
+    char: "|"           # 한 칸 글자
+    full: "&c"          # 남은 체력 색
+    empty: "&8"         # 깎인 체력 색
+    # 체력 비율에 따라 색 바꾸기 (켜면 full 대신 사용)
+    gradient: true      # 50% 이상 초록, 20% 이상 노랑, 그 아래 빨강
+
+  # 머리 위 높이 (블록)
+  offset: 0.3
+  # 보이는 거리 (블록, 대략)
+  view-distance: 24
+  # 글자 뒤 배경 (ARGB 16진수, 00000000 = 없음)
+  background: "40000000"
+  # 글자 그림자
+  shadow: true
+  # 체력이 가득일 때는 숨기기
+  hide-at-full-health: false
+  # 원래 마인크래프트 이름표 숨기기 (이름이 두 번 보이지 않게)
+  hide-vanilla-name: true
+
+# ─────────────────────────────────────────────
+#  레이드(보스) 제외
+#   - 아래 태그가 붙은 몹 (/tag @e[...] add 레이드, MythicMobs 는 Options: 에서 태그 가능)
+#   - 아래 MythicMobs 몹 종류
+#   - 위더·엔더드래곤 (원래 보스바가 있는 몹)
+# ─────────────────────────────────────────────
+exclude:
+  tags: [레이드, raid, boss, noplate]
+  mythic-mobs: []
+  vanilla-bosses: true

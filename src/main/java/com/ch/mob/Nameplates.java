@@ -1,0 +1,289 @@
+package com.ch.mob;
+
+import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.World;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.*;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.*;
+import org.bukkit.event.world.EntitiesLoadEvent;
+import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Transformation;
+import org.joml.AxisAngle4f;
+import org.joml.Vector3f;
+
+import java.util.*;
+
+/**
+ * 몬스터 머리 위 이름표 + 체력바.
+ * 몹 위에 글자 표시 엔티티(TextDisplay)를 태워서 몹을 따라다녀요. (모드 없이도 보여요)
+ * ModelEngine 모델이면 모델 키만큼 위로 올려요.
+ * 저장되지 않는 엔티티라 서버를 꺼도 남지 않아요.
+ */
+public final class Nameplates implements Listener {
+
+    private static final LegacyComponentSerializer AMP = LegacyComponentSerializer.legacyAmpersand();
+
+    private final CHMob plugin;
+    private final Map<UUID, TextDisplay> plates = new HashMap<>();
+    private final Map<UUID, String> lastText = new HashMap<>();
+    private final Map<UUID, Float> lastOffset = new HashMap<>();
+    private BukkitTask updateTask, scanTask;
+
+    // 설정
+    private boolean enabled, hostileOnly, gradient, shadow, hideFull, hideVanillaName, vanillaBosses;
+    private Set<String> worlds = new HashSet<>();
+    private List<String> lines = List.of();
+    private int barLength;
+    private String barChar, barFull, barEmpty;
+    private float offset, viewRange;
+    private Color background;
+    private Set<String> excludeTags = new HashSet<>();
+    private Set<String> excludeMythic = new HashSet<>();
+
+    public Nameplates(CHMob plugin) {
+        this.plugin = plugin;
+    }
+
+    public void loadConfig() {
+        ConfigurationSection c = plugin.getConfig().getConfigurationSection("nameplate");
+        if (c == null) c = plugin.getConfig().createSection("nameplate");
+        enabled = c.getBoolean("enabled", true);
+        hostileOnly = !"all".equalsIgnoreCase(c.getString("targets", "hostile"));
+        worlds = new HashSet<>(c.getStringList("worlds"));
+        lines = c.getStringList("lines");
+        if (lines.isEmpty()) lines = List.of("{name}", "{bar} &f{hp}&7/&f{max}");
+        barLength = Math.max(1, c.getInt("bar.length", 20));
+        barChar = c.getString("bar.char", "|");
+        barFull = c.getString("bar.full", "&c");
+        barEmpty = c.getString("bar.empty", "&8");
+        gradient = c.getBoolean("bar.gradient", true);
+        offset = (float) c.getDouble("offset", 0.3);
+        viewRange = (float) Math.max(0.05, c.getDouble("view-distance", 24) / 64.0);
+        try {
+            background = Color.fromARGB((int) Long.parseLong(c.getString("background", "40000000"), 16));
+        } catch (NumberFormatException e) {
+            background = Color.fromARGB(0x40000000);
+        }
+        shadow = c.getBoolean("shadow", true);
+        hideFull = c.getBoolean("hide-at-full-health", false);
+        hideVanillaName = c.getBoolean("hide-vanilla-name", true);
+
+        excludeTags = new HashSet<>();
+        for (String t : plugin.getConfig().getStringList("exclude.tags")) excludeTags.add(t.toLowerCase(Locale.ROOT));
+        excludeMythic = new HashSet<>();
+        for (String t : plugin.getConfig().getStringList("exclude.mythic-mobs")) excludeMythic.add(t.toLowerCase(Locale.ROOT));
+        vanillaBosses = plugin.getConfig().getBoolean("exclude.vanilla-bosses", true);
+    }
+
+    public void start() {
+        stop();
+        if (!enabled) return;
+        // 1초마다 체력·높이 갱신, 5초마다 새 몹 찾기
+        updateTask = Bukkit.getScheduler().runTaskTimer(plugin, this::updateAll, 20L, 20L);
+        scanTask = Bukkit.getScheduler().runTaskTimer(plugin, this::scanAll, 40L, 100L);
+    }
+
+    public void stop() {
+        if (updateTask != null) updateTask.cancel();
+        if (scanTask != null) scanTask.cancel();
+        updateTask = scanTask = null;
+        for (TextDisplay d : plates.values()) if (d.isValid()) d.remove();
+        plates.clear();
+        lastText.clear();
+        lastOffset.clear();
+    }
+
+    // ── 대상 판정 ─────────────────────────────────────────────────────
+
+    public boolean eligible(LivingEntity e) {
+        if (!enabled || e.isDead() || !e.isValid()) return false;
+        if (e instanceof Player || e instanceof ArmorStand) return false;
+        if (!worlds.isEmpty() && !worlds.contains(e.getWorld().getName())) return false;
+        if (hostileOnly && !(e instanceof Enemy)) return false;
+        if (vanillaBosses && (e instanceof Wither || e instanceof EnderDragon)) return false;
+        for (String tag : e.getScoreboardTags()) {
+            if (excludeTags.contains(tag.toLowerCase(Locale.ROOT))) return false;
+        }
+        if (!excludeMythic.isEmpty()) {
+            String type = plugin.mythic().mobType(e);
+            if (type != null && excludeMythic.contains(type.toLowerCase(Locale.ROOT))) return false;
+        }
+        return true;
+    }
+
+    // ── 붙이기 / 떼기 ─────────────────────────────────────────────────
+
+    private void attach(LivingEntity e) {
+        if (plates.containsKey(e.getUniqueId()) || !eligible(e)) return;
+        TextDisplay d = e.getWorld().spawn(e.getLocation(), TextDisplay.class, td -> {
+            td.setPersistent(false);
+            td.setBillboard(Display.Billboard.CENTER);
+            td.setAlignment(TextDisplay.TextAlignment.CENTER);
+            td.setShadowed(shadow);
+            td.setSeeThrough(false);
+            td.setDefaultBackground(false);
+            td.setBackgroundColor(background);
+            td.setViewRange(viewRange);
+            td.setLineWidth(300);
+            td.addScoreboardTag("chmob_plate");
+        });
+        e.addPassenger(d);
+        if (hideVanillaName) e.setCustomNameVisible(false);
+        plates.put(e.getUniqueId(), d);
+        update(e);
+    }
+
+    private void detach(UUID id) {
+        TextDisplay d = plates.remove(id);
+        lastText.remove(id);
+        lastOffset.remove(id);
+        if (d != null && d.isValid()) d.remove();
+    }
+
+    // ── 갱신 ──────────────────────────────────────────────────────────
+
+    private void update(LivingEntity e) {
+        TextDisplay d = plates.get(e.getUniqueId());
+        if (d == null) return;
+        if (!d.isValid()) {
+            plates.remove(e.getUniqueId());
+            return;
+        }
+        if (!eligible(e)) { // 나중에 레이드 태그가 붙었거나 조건이 바뀐 경우
+            detach(e.getUniqueId());
+            return;
+        }
+        // 무언가에 의해 내려졌으면 다시 태우기
+        if (!e.getPassengers().contains(d)) e.addPassenger(d);
+
+        // 높이: ModelEngine 모델이면 모델 키 기준
+        double model = plugin.modelEngine().modelHeight(e);
+        float y = offset + (model > 0 ? (float) (model - e.getHeight()) : 0f);
+        Float prevY = lastOffset.get(e.getUniqueId());
+        if (prevY == null || Math.abs(prevY - y) > 0.01f) {
+            d.setTransformation(new Transformation(new Vector3f(0, y, 0), new AxisAngle4f(),
+                    new Vector3f(1, 1, 1), new AxisAngle4f()));
+            lastOffset.put(e.getUniqueId(), y);
+        }
+
+        double hp = Math.max(0, e.getHealth() + e.getAbsorptionAmount());
+        double max = Math.max(1, e.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH) == null
+                ? e.getHealth() : e.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH).getValue());
+        Component text = (hideFull && hp >= max) ? Component.empty() : build(e, hp, max);
+        String key = AMP.serialize(text);
+        if (!key.equals(lastText.get(e.getUniqueId()))) {
+            d.text(text);
+            lastText.put(e.getUniqueId(), key);
+        }
+    }
+
+    private Component build(LivingEntity e, double hp, double max) {
+        Component name = e.customName() != null ? e.customName() : Component.translatable(e.getType().translationKey());
+        double ratio = Math.min(1, hp / max);
+        int filled = (int) Math.round(barLength * ratio);
+        if (hp > 0 && filled == 0) filled = 1;
+        String fullColor = gradient ? (ratio >= 0.5 ? "&a" : ratio >= 0.2 ? "&e" : "&c") : barFull;
+        String bar = fullColor + barChar.repeat(filled) + barEmpty + barChar.repeat(barLength - filled);
+        String hpText = String.format(Locale.ROOT, "%,d", (long) Math.ceil(hp));
+        String maxText = String.format(Locale.ROOT, "%,d", Math.round(max));
+        String pct = String.valueOf(Math.round(ratio * 100));
+
+        Component out = Component.empty();
+        for (int i = 0; i < lines.size(); i++) {
+            if (i > 0) out = out.append(Component.newline());
+            String line = lines.get(i).replace("{bar}", bar).replace("{hp}", hpText)
+                    .replace("{max}", maxText).replace("{percent}", pct);
+            String[] parts = line.split("\\{name\\}", -1);
+            for (int j = 0; j < parts.length; j++) {
+                if (j > 0) out = out.append(name);
+                if (!parts[j].isEmpty()) out = out.append(AMP.deserialize(parts[j]));
+            }
+        }
+        return out;
+    }
+
+    private void updateAll() {
+        List<UUID> gone = new ArrayList<>();
+        for (Map.Entry<UUID, TextDisplay> en : plates.entrySet()) {
+            Entity e = Bukkit.getEntity(en.getKey());
+            if (!(e instanceof LivingEntity le) || !le.isValid()) gone.add(en.getKey());
+        }
+        gone.forEach(this::detach);
+        for (UUID id : new ArrayList<>(plates.keySet())) {
+            if (Bukkit.getEntity(id) instanceof LivingEntity le) update(le);
+        }
+    }
+
+    private void scanAll() {
+        for (World w : Bukkit.getWorlds()) {
+            if (!worlds.isEmpty() && !worlds.contains(w.getName())) continue;
+            for (LivingEntity e : w.getLivingEntities()) {
+                if (!plates.containsKey(e.getUniqueId())) attach(e);
+            }
+        }
+    }
+
+    // ── 이벤트 ────────────────────────────────────────────────────────
+
+    /** MythicMobs·ModelEngine 이 이름·모델을 붙일 시간을 주고 2틱 뒤에 붙여요. */
+    private void attachLater(LivingEntity e) {
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (e.isValid()) attach(e);
+        }, 2L);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onSpawn(CreatureSpawnEvent e) {
+        if (enabled) attachLater(e.getEntity());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onLoad(EntitiesLoadEvent e) {
+        if (!enabled) return;
+        for (Entity en : e.getEntities()) if (en instanceof LivingEntity le) attachLater(le);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDamage(EntityDamageEvent e) {
+        if (e.getEntity() instanceof LivingEntity le && plates.containsKey(le.getUniqueId())) {
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (le.isValid() && !le.isDead()) update(le);
+            });
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onRegain(EntityRegainHealthEvent e) {
+        if (e.getEntity() instanceof LivingEntity le && plates.containsKey(le.getUniqueId())) {
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (le.isValid()) update(le);
+            });
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onDeath(EntityDeathEvent e) {
+        detach(e.getEntity().getUniqueId());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRemove(EntityRemoveFromWorldEvent e) {
+        Entity en = e.getEntity();
+        if (plates.containsKey(en.getUniqueId())) {
+            detach(en.getUniqueId());
+        } else if (en instanceof TextDisplay && en.getScoreboardTags().contains("chmob_plate")) {
+            plates.values().removeIf(d -> d.equals(en));
+        }
+    }
+
+    public int count() {
+        return plates.size();
+    }
+}
