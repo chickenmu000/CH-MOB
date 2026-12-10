@@ -1,8 +1,8 @@
 name: CH-MOB
-version: '1.1.1'
+version: '1.1.2'
 main: com.ch.mob.CHMob
 api-version: '1.21'
-softdepend: [MythicMobs, ModelEngine, CH-RPGcore]
+softdepend: [MythicMobs, ModelEngine, CH-RPGcore, CH-Quest]
 description: 몬스터 시스템 - 머리 위 이름표와 체력바 (레이드 제외)
 
 commands:

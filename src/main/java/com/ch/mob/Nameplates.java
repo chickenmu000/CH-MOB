@@ -120,7 +120,29 @@ public final class Nameplates implements Listener {
             String type = plugin.mythic().mobType(e);
             if (type != null && excludeMythic.contains(type.toLowerCase(Locale.ROOT))) return false;
         }
-        return true;
+        return !questNpc(e);
+    }
+
+    private static java.lang.reflect.Method questIsNpc;
+    private static boolean questChecked;
+
+    /** CH-Quest 의 NPC 몹이면 이름표 없음 */
+    private static boolean questNpc(org.bukkit.entity.Entity e) {
+        if (!questChecked) {
+            questChecked = true;
+            try {
+                org.bukkit.plugin.Plugin q = Bukkit.getPluginManager().getPlugin("CH-Quest");
+                if (q != null) questIsNpc = q.getClass().getMethod("isNpc", org.bukkit.entity.Entity.class);
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                questIsNpc = null;
+            }
+        }
+        if (questIsNpc == null) return false;
+        try {
+            return Boolean.TRUE.equals(questIsNpc.invoke(null, e));
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            return false;
+        }
     }
 
     // ── 붙이기 / 떼기 ─────────────────────────────────────────────────
@@ -292,6 +314,10 @@ public final class Nameplates implements Listener {
     }
 
     private void scanAll() {
+        // 나중에 퀘스트 NPC 로 등록된 몹은 이름표 떼기
+        for (UUID id : new ArrayList<>(plates.keySet())) {
+            if (Bukkit.getEntity(id) instanceof LivingEntity le && questNpc(le)) detach(id);
+        }
         for (World w : Bukkit.getWorlds()) {
             if (!worlds.isEmpty() && !worlds.contains(w.getName())) continue;
             for (LivingEntity e : w.getLivingEntities()) {
