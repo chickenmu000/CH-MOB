@@ -213,12 +213,24 @@ public final class Nameplates implements Listener {
      * 모드 사용자에게 몹 정보 전송 (48블록 안, 바뀐 것만)
      *   mob|<엔티티번호>|<체력>|<최대>|<레벨>|<머리 높이>|<이름(§색)>
      */
+    /** 이름 맨 앞의 [Lv.10] / [Lv 10] / [LV10] (앞뒤 색코드 포함) */
+    private static final java.util.regex.Pattern LV_PREFIX = java.util.regex.Pattern.compile(
+            "^((?:§[0-9a-fk-orx])*)\\s*\\[\\s*lv\\.?\\s*(\\d+)\\s*\\]\\s*",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
     private void sendToModded(LivingEntity e, double hp, double max, double height) {
         String name = e.customName() == null ? ""
                 : net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
                         .serialize(e.customName()).replace("|", "");
+        // 이름 앞 "[Lv.10]" 은 떼어서 레벨로 사용 (모드 화면에선 Lv 가 체력바 왼쪽에 따로 나옴)
+        int level = plugin.mythic().level(e);
+        java.util.regex.Matcher m = LV_PREFIX.matcher(name);
+        if (m.find()) {
+            try { level = Integer.parseInt(m.group(2)); } catch (NumberFormatException ignored) { }
+            name = name.substring(m.end()).replaceFirst("^((?:§[0-9a-fk-orx])*)\\s+", "$1");
+        }
         String msg = "mob|" + e.getEntityId() + "|" + String.format(Locale.ROOT, "%.1f", hp) + "|"
-                + String.format(Locale.ROOT, "%.1f", max) + "|" + plugin.mythic().level(e) + "|"
+                + String.format(Locale.ROOT, "%.1f", max) + "|" + level + "|"
                 + String.format(Locale.ROOT, "%.2f", height) + "|" + name;
         double r2 = MOD_RANGE * MOD_RANGE;
         for (Player p : e.getWorld().getPlayers()) {
