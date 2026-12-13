@@ -480,6 +480,16 @@ public final class Nameplates implements Listener {
         out.add("§7대상 맞음: " + (eligible(best) ? "§a예" : "§c아니요") + " §7이름표: " + (d == null ? "§c없음" : d.isValid() ? "§a있음" : "§c깨짐")
                 + " §7위치전송: " + (modelMobs.contains(best.getUniqueId()) ? "§a예" : "§7아니요")
                 + (d != null ? " §7나한테 글자보임: " + (p.canSee(d) ? "§e예" : "§a아니요") : ""));
+        // 32칸 안의 이름표 붙은 몹 전부
+        int n = 0;
+        for (Entity en : p.getNearbyEntities(32, 16, 32)) {
+            if (!(en instanceof LivingEntity le) || !plates.containsKey(le.getUniqueId())) continue;
+            if (++n > 12) break;
+            out.add("§8- §f#" + le.getEntityId() + " " + le.getType() + " §7" + plugin.mythic().mobType(le)
+                    + " §7거리 " + String.format(Locale.ROOT, "%.1f", le.getLocation().distance(p.getLocation()))
+                    + (le.isInvisible() ? " §c투명" : "") + (palTitle(le) != null ? " §d펠" : ""));
+        }
+        out.add("§7이름표 붙은 몹 (32칸): §f" + n);
         return out;
     }
 
