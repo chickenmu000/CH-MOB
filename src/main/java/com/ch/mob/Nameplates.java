@@ -249,7 +249,7 @@ public final class Nameplates implements Listener {
 
         // 높이: ModelEngine 모델이면 모델 키 기준
         double model = plugin.modelEngine().modelHeight(e);
-        if (model > 0) modelMobs.add(e.getUniqueId());
+        if (model > 0 || palTitle(e) != null) modelMobs.add(e.getUniqueId()); // 모델 몹 · 야생 펠은 위치도 보내요
         else modelMobs.remove(e.getUniqueId());
         float y = offset + (model > 0 ? (float) (model - e.getHeight()) : 0f);
         Float prevY = lastOffset.get(e.getUniqueId());
@@ -453,6 +453,34 @@ public final class Nameplates implements Listener {
         } else if (en instanceof TextDisplay && en.getScoreboardTags().contains("chmob_plate")) {
             plates.values().removeIf(d -> d.equals(en));
         }
+    }
+
+    /** /몹관리 확인: 가까운 몹 상태 */
+    public List<String> inspect(Player p) {
+        List<String> out = new ArrayList<>();
+        LivingEntity best = null;
+        double bd = 100;
+        for (Entity en : p.getNearbyEntities(10, 6, 10)) {
+            if (!(en instanceof LivingEntity le) || en instanceof Player || en instanceof ArmorStand) continue;
+            double d = en.getLocation().distanceSquared(p.getLocation());
+            if (d < bd) {
+                bd = d;
+                best = le;
+            }
+        }
+        out.add("§7모드 사용자: " + (plugin.rpg().modded(p) ? "§a예" : "§c아니요 (모드 연결 안 됨)"));
+        out.add("§7설정: targets=" + (hostileOnly ? "§chostile" : "§aall") + " §7worlds=" + worlds + " §7지금 월드=" + p.getWorld().getName());
+        if (best == null) {
+            out.add("§c10칸 안에 몹이 없어요");
+            return out;
+        }
+        TextDisplay d = plates.get(best.getUniqueId());
+        out.add("§7몹: §f" + best.getType() + " §7미식몹: §f" + plugin.mythic().mobType(best) + " §7번호: §f" + best.getEntityId());
+        out.add("§7펠 이름: §f" + palTitle(best) + " §7모델 높이: §f" + String.format(Locale.ROOT, "%.2f", plugin.modelEngine().modelHeight(best)));
+        out.add("§7대상 맞음: " + (eligible(best) ? "§a예" : "§c아니요") + " §7이름표: " + (d == null ? "§c없음" : d.isValid() ? "§a있음" : "§c깨짐")
+                + " §7위치전송: " + (modelMobs.contains(best.getUniqueId()) ? "§a예" : "§7아니요")
+                + (d != null ? " §7나한테 글자보임: " + (p.canSee(d) ? "§e예" : "§a아니요") : ""));
+        return out;
     }
 
     public int count() {

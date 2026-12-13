@@ -1,5 +1,5 @@
 name: CH-MOB
-version: '1.2.3'
+version: '1.2.4'
 main: com.ch.mob.CHMob
 api-version: '1.21'
 softdepend: [MythicMobs, ModelEngine, CH-RPGcore, CH-Quest]
@@ -9,7 +9,7 @@ commands:
   chmob:
     description: CH-MOB 관리
     aliases: [몹관리]
-    usage: /몹관리 <리로드|정보>
+    usage: /몹관리 <리로드|정보|확인>
     permission: chmob.admin
 
 permissions:

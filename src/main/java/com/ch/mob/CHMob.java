@@ -60,15 +60,18 @@ public final class CHMob extends JavaPlugin implements TabExecutor {
                 nameplates.start();
                 sender.sendMessage("§6[몹] §a설정을 다시 불러왔어요. (이름표는 몇 초 안에 다시 붙어요)");
             }
+            case "확인", "check" -> {
+                if (sender instanceof org.bukkit.entity.Player p) nameplates.inspect(p).forEach(l -> sender.sendMessage("§6[몹] " + l));
+            }
             case "정보", "info" -> sender.sendMessage("§6[몹] §f이름표 " + nameplates.count() + "개 표시 중 · ModelEngine "
                     + (modelEngine.available() ? "§a연동" : "§7없음"));
-            default -> sender.sendMessage("§6[몹] §7/몹관리 리로드 | 정보   §8(레이드 제외: 몹에 '레이드' 태그 또는 config 의 mythic-mobs)");
+            default -> sender.sendMessage("§6[몹] §7/몹관리 리로드 | 정보 | 확인   §8(레이드 제외: 몹에 '레이드' 태그 또는 config 의 mythic-mobs)");
         }
         return true;
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        return args.length == 1 ? List.of("리로드", "정보") : List.of();
+        return args.length == 1 ? List.of("리로드", "정보", "확인") : List.of();
     }
 }
