@@ -107,9 +107,30 @@ public final class Nameplates implements Listener {
 
     // ── 대상 판정 ─────────────────────────────────────────────────────
 
+    private static final org.bukkit.NamespacedKey CHPLAY_WORKER = new org.bukkit.NamespacedKey("ch-play", "worker");
+    private static final org.bukkit.NamespacedKey CHPLAY_MODEL = new org.bukkit.NamespacedKey("ch-play", "station_model");
+    private static final org.bukkit.NamespacedKey CHPLAY_MOUNT = new org.bukkit.NamespacedKey("ch-play", "mount");
+    private static final org.bukkit.NamespacedKey CHPLAY_PAL_NAME = new org.bukkit.NamespacedKey("ch-play", "pal_name");
+    private static final org.bukkit.NamespacedKey CHPLAY_DESPAWN = new org.bukkit.NamespacedKey("ch-play", "despawn_at");
+
+    /** CH-Play 야생 펠이면 "이름 (소멸까지 m:ss)" (&색코드), 아니면 null */
+    private static String palTitle(LivingEntity e) {
+        var pdc = e.getPersistentDataContainer();
+        String name = pdc.get(CHPLAY_PAL_NAME, org.bukkit.persistence.PersistentDataType.STRING);
+        if (name == null) return null;
+        Long at = pdc.get(CHPLAY_DESPAWN, org.bukkit.persistence.PersistentDataType.LONG);
+        if (at == null) return name;
+        long left = Math.max(0, (at - System.currentTimeMillis() + 999) / 1000);
+        String color = left <= 30 ? "&c" : left <= 60 ? "&e" : "&7";
+        return name + " " + color + "⏳" + (left / 60) + ":" + String.format(Locale.ROOT, "%02d", left % 60);
+    }
+
     public boolean eligible(LivingEntity e) {
         if (!enabled || e.isDead() || !e.isValid()) return false;
         if (e instanceof Player || e instanceof ArmorStand) return false;
+        // CH-Play 의 일하는 펠 · 작업장 모델 · 탑승 중인 펠은 빼요
+        var pdc = e.getPersistentDataContainer();
+        if (pdc.has(CHPLAY_WORKER) || pdc.has(CHPLAY_MODEL) || pdc.has(CHPLAY_MOUNT)) return false;
         if (!worlds.isEmpty() && !worlds.contains(e.getWorld().getName())) return false;
         if (hostileOnly && !(e instanceof Enemy)) return false;
         if (vanillaBosses && (e instanceof Wither || e instanceof EnderDragon)) return false;
@@ -241,7 +262,10 @@ public final class Nameplates implements Listener {
             java.util.regex.Pattern.CASE_INSENSITIVE);
 
     private void sendToModded(LivingEntity e, double hp, double max, double height) {
-        String name = e.customName() == null ? ""
+        String pal = palTitle(e);
+        String name = pal != null
+                ? net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().serialize(AMP.deserialize(pal)).replace("|", "")
+                : e.customName() == null ? ""
                 : net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
                         .serialize(e.customName()).replace("|", "");
         // 이름 앞 "[Lv.10]" 은 떼어서 레벨로 사용 (모드 화면에선 Lv 가 체력바 왼쪽에 따로 나옴)
@@ -277,7 +301,9 @@ public final class Nameplates implements Listener {
     }
 
     private Component build(LivingEntity e, double hp, double max) {
-        Component name = e.customName() != null ? e.customName() : Component.translatable(e.getType().translationKey());
+        String pal = palTitle(e);
+        Component name = pal != null ? AMP.deserialize(pal)
+                : e.customName() != null ? e.customName() : Component.translatable(e.getType().translationKey());
         double ratio = Math.min(1, hp / max);
         int filled = (int) Math.round(barLength * ratio);
         if (hp > 0 && filled == 0) filled = 1;

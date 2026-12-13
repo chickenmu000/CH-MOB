@@ -6,10 +6,10 @@ nameplate:
   enabled: true
 
   # 어떤 몹에 붙일지: hostile = 적대 몹만 (좀비, 스켈레톤 등) / all = 플레이어·갑옷거치대 빼고 전부
-  targets: hostile
+  targets: all
 
   # 비어 있으면 모든 월드
-  worlds: []
+  worlds: [adventure]
 
   # 표시 형식
   #   {name}  몹 이름 (MythicMobs 이름 포함, 없으면 기본 이름)
