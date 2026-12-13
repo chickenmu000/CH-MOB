@@ -25,6 +25,16 @@ public final class MythicHook {
         }
     }
 
+    /** MythicMobs 몹인데 설정 Type 과 실제 엔티티 종류가 다름 = 모델 · 스킬이 만든 보조 엔티티 */
+    public boolean helper(Entity entity) {
+        if (!available) return false;
+        try {
+            return Bridge.helper(entity);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** MythicMobs 몹 레벨 (없으면 0) */
     public int level(Entity entity) {
         if (!available) return 0;
@@ -40,6 +50,18 @@ public final class MythicHook {
         static String type(Entity entity) {
             Optional<ActiveMob> am = MythicBukkit.inst().getMobManager().getActiveMob(entity.getUniqueId());
             return am.map(m -> m.getMobType()).orElse(null);
+        }
+
+        static boolean helper(Entity entity) {
+            ActiveMob am = MythicBukkit.inst().getMobManager().getActiveMob(entity.getUniqueId()).orElse(null);
+            if (am == null) return false;
+            String cfg = am.getType().getConfig().getString("Type");
+            if (cfg == null || cfg.isBlank()) return false;
+            try {
+                return org.bukkit.entity.EntityType.valueOf(cfg.trim().toUpperCase(java.util.Locale.ROOT).replace(' ', '_')) != entity.getType();
+            } catch (IllegalArgumentException e) {
+                return false;
+            }
         }
 
         static int level(Entity entity) {
