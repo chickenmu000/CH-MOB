@@ -132,7 +132,8 @@ public final class Nameplates implements Listener {
         var pdc = e.getPersistentDataContainer();
         if (pdc.has(CHPLAY_WORKER) || pdc.has(CHPLAY_MODEL) || pdc.has(CHPLAY_MOUNT)) return false;
         if (!worlds.isEmpty() && !worlds.contains(e.getWorld().getName())) return false;
-        if (hostileOnly && !(e instanceof Enemy)) return false;
+        // 야생 펠(CH-Play)은 targets: hostile 이어도 항상 붙여요
+        if (hostileOnly && !(e instanceof Enemy) && !pdc.has(CHPLAY_PAL_NAME)) return false;
         if (vanillaBosses && (e instanceof Wither || e instanceof EnderDragon)) return false;
         for (String tag : e.getScoreboardTags()) {
             if (excludeTags.contains(tag.toLowerCase(Locale.ROOT))) return false;
