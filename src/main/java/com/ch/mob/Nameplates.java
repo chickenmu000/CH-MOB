@@ -391,6 +391,18 @@ public final class Nameplates implements Listener {
         for (UUID id : new ArrayList<>(plates.keySet())) {
             if (Bukkit.getEntity(id) instanceof LivingEntity le && questNpc(le)) detach(id);
         }
+        // 주인 없는 글자 이름표 지우기 (예전 버전 · 서버 꺼짐 등으로 남은 것)
+        Set<TextDisplay> mine = new HashSet<>(plates.values());
+        for (World w : Bukkit.getWorlds()) {
+            for (TextDisplay td : w.getEntitiesByClass(TextDisplay.class)) {
+                if (td.getScoreboardTags().contains("chmob_plate") && !mine.contains(td)) td.remove();
+            }
+        }
+        // 모드 사용자에게 글자 이름표 숨기기 (다시 접속한 경우 등)
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (!plugin.rpg().modded(p)) continue;
+            for (TextDisplay td : mine) if (td.isValid() && p.canSee(td)) p.hideEntity(plugin, td);
+        }
         for (World w : Bukkit.getWorlds()) {
             if (!worlds.isEmpty() && !worlds.contains(w.getName())) continue;
             for (LivingEntity e : w.getLivingEntities()) {
