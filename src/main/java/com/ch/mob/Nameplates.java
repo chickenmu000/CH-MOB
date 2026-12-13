@@ -211,7 +211,15 @@ public final class Nameplates implements Listener {
         entityIds.remove(id);
         lastText.remove(id);
         lastOffset.remove(id);
-        if (d != null && d.isValid()) d.remove();
+        if (d != null && d.isValid()) {
+            // 청크가 내려가는 중엔 바로 지우면 Paper 가 경고를 띄워요 -> 다음 틱에 지우기
+            // (이름표는 저장 안 되는 엔티티라 청크와 같이 사라져도 괜찮아요)
+            TextDisplay plate = d;
+            if (!plugin.isEnabled()) plate.remove();
+            else Bukkit.getScheduler().runTask(plugin, () -> {
+                if (plate.isValid()) plate.remove();
+            });
+        }
     }
 
     // ── 갱신 ──────────────────────────────────────────────────────────
