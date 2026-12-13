@@ -6,7 +6,7 @@
 
     <groupId>com.ch</groupId>
     <artifactId>CH-MOB</artifactId>
-    <version>1.2.2</version>
+    <version>1.2.3</version>
     <packaging>jar</packaging>
 
     <properties>

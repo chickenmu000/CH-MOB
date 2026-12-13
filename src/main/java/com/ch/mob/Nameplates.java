@@ -34,7 +34,10 @@ public final class Nameplates implements Listener {
     private final Map<UUID, TextDisplay> plates = new HashMap<>();
     private final Map<UUID, String> lastText = new HashMap<>();
     private final Map<UUID, Float> lastOffset = new HashMap<>();
-    private BukkitTask updateTask, scanTask;
+    private BukkitTask updateTask, scanTask, posTask;
+    /** ModelEngine 모델 몹 (모드 화면에선 원래 몸이 안 보여서 위치를 따로 보내요) */
+    private final Set<UUID> modelMobs = new HashSet<>();
+    private final Map<UUID, Map<Integer, String>> sentPos = new HashMap<>();
     /** 모드 사용자에게 보낸 마지막 몹 정보 (같으면 안 보냄): 플레이어 -> (몹 id -> 메시지) */
     private final Map<UUID, Map<Integer, String>> sentToModded = new HashMap<>();
     private static final double MOD_RANGE = 48;
@@ -93,12 +96,15 @@ public final class Nameplates implements Listener {
         // 1초마다 체력·높이 갱신, 5초마다 새 몹 찾기
         updateTask = Bukkit.getScheduler().runTaskTimer(plugin, this::updateAll, 20L, 20L);
         scanTask = Bukkit.getScheduler().runTaskTimer(plugin, this::scanAll, 40L, 100L);
+        posTask = Bukkit.getScheduler().runTaskTimer(plugin, this::sendPositions, 20L, 2L);
     }
 
     public void stop() {
         if (updateTask != null) updateTask.cancel();
         if (scanTask != null) scanTask.cancel();
-        updateTask = scanTask = null;
+        if (posTask != null) posTask.cancel();
+        updateTask = scanTask = posTask = null;
+        modelMobs.clear();
         for (TextDisplay d : plates.values()) if (d.isValid()) d.remove();
         plates.clear();
         lastText.clear();
@@ -200,6 +206,7 @@ public final class Nameplates implements Listener {
             Integer boxed = entityIds.get(id);
             int entityId = boxed == null ? -1 : boxed;
             if (entityId != -1) {
+                for (Map<Integer, String> m : sentPos.values()) m.remove(entityId);
                 for (Map.Entry<UUID, Map<Integer, String>> en : sentToModded.entrySet()) {
                     if (en.getValue().remove(entityId) != null) {
                         Player p = Bukkit.getPlayer(en.getKey());
@@ -208,6 +215,7 @@ public final class Nameplates implements Listener {
                 }
             }
         }
+        modelMobs.remove(id);
         d = plates.remove(id);
         entityIds.remove(id);
         lastText.remove(id);
@@ -241,6 +249,8 @@ public final class Nameplates implements Listener {
 
         // 높이: ModelEngine 모델이면 모델 키 기준
         double model = plugin.modelEngine().modelHeight(e);
+        if (model > 0) modelMobs.add(e.getUniqueId());
+        else modelMobs.remove(e.getUniqueId());
         float y = offset + (model > 0 ? (float) (model - e.getHeight()) : 0f);
         Float prevY = lastOffset.get(e.getUniqueId());
         if (prevY == null || Math.abs(prevY - y) > 0.01f) {
@@ -295,17 +305,43 @@ public final class Nameplates implements Listener {
                 sent.remove(e.getEntityId()); // 다시 가까워지면 새로 보내게
                 continue;
             }
+            // 글자 이름표는 모드 사용자에게 숨기기 (모드가 직접 그려요)
+            TextDisplay d = plates.get(e.getUniqueId());
+            if (d != null && p.canSee(d)) p.hideEntity(plugin, d);
             if (msg.equals(sent.get(e.getEntityId()))) continue;
             sent.put(e.getEntityId(), msg);
             plugin.rpg().send(p, msg);
-            // 혹시 아직 안 숨겼으면 글자 이름표 숨기기
-            TextDisplay d = plates.get(e.getUniqueId());
-            if (d != null && p.canSee(d)) p.hideEntity(plugin, d);
+        }
+    }
+
+    /**
+     * 모델 몹 위치 (2틱마다, 바뀐 것만): mobp|<엔티티번호>|x|y|z
+     * ModelEngine 은 원래 몸을 클라에 안 보내서 모드가 몹을 못 찾아요 -> 위치로 그려요
+     */
+    private void sendPositions() {
+        if (modelMobs.isEmpty()) return;
+        double r2 = MOD_RANGE * MOD_RANGE;
+        for (UUID id : new ArrayList<>(modelMobs)) {
+            if (!(Bukkit.getEntity(id) instanceof LivingEntity e) || !e.isValid()) continue;
+            org.bukkit.Location l = e.getLocation();
+            String msg = "mobp|" + e.getEntityId() + "|" + String.format(Locale.ROOT, "%.2f|%.2f|%.2f", l.getX(), l.getY(), l.getZ());
+            for (Player p : e.getWorld().getPlayers()) {
+                if (!plugin.rpg().modded(p)) continue;
+                Map<Integer, String> sent = sentPos.computeIfAbsent(p.getUniqueId(), k -> new HashMap<>());
+                if (p.getLocation().distanceSquared(l) > r2) {
+                    sent.remove(e.getEntityId());
+                    continue;
+                }
+                if (msg.equals(sent.get(e.getEntityId()))) continue;
+                sent.put(e.getEntityId(), msg);
+                plugin.rpg().send(p, msg);
+            }
         }
     }
 
     /** 나간 플레이어 정리 */
     public void forgetPlayer(UUID id) {
+        sentPos.remove(id);
         sentToModded.remove(id);
     }
 

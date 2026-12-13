@@ -1,5 +1,5 @@
 name: CH-MOB
-version: '1.2.2'
+version: '1.2.3'
 main: com.ch.mob.CHMob
 api-version: '1.21'
 softdepend: [MythicMobs, ModelEngine, CH-RPGcore, CH-Quest]
