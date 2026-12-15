@@ -320,8 +320,15 @@ public final class Nameplates implements Listener {
      * 모델 몹 위치 (2틱마다, 바뀐 것만): mobp|<엔티티번호>|x|y|z
      * ModelEngine 은 원래 몸을 클라에 안 보내서 모드가 몹을 못 찾아요 -> 위치로 그려요
      */
+    private int posTicks;
+
     private void sendPositions() {
         if (modelMobs.isEmpty()) return;
+        // 2초마다 가만히 있는 몹 위치도 다시 보내요 (안 움직이는 펠 체력바가 사라지지 않게)
+        if ((posTicks += 2) >= 40) {
+            posTicks = 0;
+            sentPos.clear();
+        }
         double r2 = MOD_RANGE * MOD_RANGE;
         for (UUID id : new ArrayList<>(modelMobs)) {
             if (!(Bukkit.getEntity(id) instanceof LivingEntity e) || !e.isValid()) continue;
